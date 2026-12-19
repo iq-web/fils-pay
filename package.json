@@ -1,0 +1,10 @@
+{
+  "name": "fils-pay",
+  "version": "0.1.0",
+  "description": "Fils Pay: a Stripe-style payment platform demo for Iraq (IQD, simulated money)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED",
+  "private": true
+}

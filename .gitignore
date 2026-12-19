@@ -1,0 +1,3 @@
+# runtime data: holds merchant data and the admin token
+data.json
+node_modules/

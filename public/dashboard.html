@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fils Pay · Merchant dashboard</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><b>Fils Pay</b><span>Merchant dashboard · test mode</span><div class="grow"></div><span id="who"></span><button class="ghost hidden" id="logout" style="color:#fff">Sign out</button></header>
+<main>
+
+  <!-- Onboarding -->
+  <section id="onboard" class="grid">
+    <div class="card">
+      <h2>Open a merchant account</h2>
+      <label>Business name</label><input id="bname" placeholder="Baghdad Electronics">
+      <label>Email</label><input id="bemail" placeholder="owner@example.iq">
+      <label>City</label><input id="bcity" placeholder="Baghdad">
+      <label>Bank IBAN (for payouts)</label><input id="biban" placeholder="IQ98NBIQ850123456789012">
+      <button style="margin-top:14px" id="signup">Create account</button>
+      <div class="msg" id="signupMsg"></div>
+    </div>
+    <div class="card">
+      <h2>Already have a key?</h2>
+      <label>Secret key</label><input id="keyIn" placeholder="sk_test_…">
+      <button style="margin-top:14px" id="useKey">Open dashboard</button>
+      <div class="msg err" id="keyMsg"></div>
+    </div>
+  </section>
+
+  <section id="app" class="hidden" style="display:grid;gap:20px">
+    <div class="card" id="newKey" style="display:none">
+      <h2>Your secret key, shown once</h2>
+      <div class="keybox mono" id="newKeyVal"></div>
+      <p class="muted">Use it on your server as <code>Authorization: Bearer sk_test_…</code>. Never put it in a web page or app.</p>
+    </div>
+
+    <div class="card grid">
+      <div class="stat"><small>Available to pay out</small><b id="sAvail">–</b></div>
+      <div class="stat"><small>Pending settlement</small><b id="sPend">–</b></div>
+      <div class="stat"><small>Gross volume</small><b id="sVol">–</b></div>
+      <div class="stat"><small>Fees paid to Fils Pay</small><b id="sFees">–</b></div>
+      <div class="stat"><small>Verification</small><b><span class="pill" id="sKyc">–</span></b></div>
+    </div>
+
+    <div class="card">
+      <h2>Create a payment</h2>
+      <div class="row">
+        <div><label>Amount (IQD)</label><input id="amt" type="number" min="1000" step="250" value="25000"></div>
+        <div><label>Description</label><input id="desc" placeholder="Order #1001"></div>
+        <div><label>Capture</label><select id="cap"><option value="automatic">Automatic</option><option value="manual">Manual (authorize, capture later)</option></select></div>
+        <button id="create">Create</button>
+      </div>
+      <div class="msg" id="createMsg"></div>
+    </div>
+
+    <div class="card">
+      <h2>Payments</h2>
+      <table><thead><tr><th>Created</th><th>Description</th><th>Method</th><th>Status</th><th>Risk</th><th class="num">Amount</th><th class="num">Fee</th><th class="num">Refunded</th><th></th></tr></thead><tbody id="pis"></tbody></table>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Payouts to bank</h2>
+        <div class="row"><div><label>Amount (blank = all available)</label><input id="poAmt" type="number"></div><button id="payout">Pay out</button></div>
+        <div class="msg" id="poMsg"></div>
+        <table style="margin-top:10px"><tbody id="pos"></tbody></table>
+      </div>
+      <div class="card">
+        <h2>Webhooks</h2>
+        <div class="row"><div><label>Endpoint URL</label><input id="whUrl" placeholder="https://your-shop.iq/webhooks/filspay"></div><button id="addWh">Add</button></div>
+        <div class="msg" id="whMsg"></div>
+        <table style="margin-top:10px"><tbody id="whs"></tbody></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Recent events</h2>
+      <table><tbody id="evs"></tbody></table>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const iqd = (n) => new Intl.NumberFormat('en-US').format(n) + ' IQD';
+const when = (t) => new Date(t * 1000).toLocaleString();
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let KEY = sessionStorage.getItem('dp_key');
+
+function msg(el, text, ok) { el.textContent = text; el.className = 'msg show ' + (ok ? 'ok' : 'err'); }
+
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY, ...(method === 'POST' ? { 'Idempotency-Key': crypto.randomUUID() } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error?.message || 'Request failed');
+  return d;
+}
+
+$('signup').onclick = async () => {
+  const r = await fetch('/api/merchants', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_name: $('bname').value, email: $('bemail').value, city: $('bcity').value, bank_iban: $('biban').value }) });
+  const d = await r.json();
+  if (!r.ok) return msg($('signupMsg'), d.error.message);
+  KEY = d.secret_key; sessionStorage.setItem('dp_key', KEY);
+  $('newKey').style.display = ''; $('newKeyVal').textContent = KEY;
+  start();
+};
+$('useKey').onclick = () => { KEY = $('keyIn').value.trim(); sessionStorage.setItem('dp_key', KEY); start(); };
+$('logout').onclick = () => { sessionStorage.removeItem('dp_key'); location.reload(); };
+
+$('create').onclick = async () => {
+  try {
+    const pi = await api('POST', '/v1/payment_intents', { amount: Number($('amt').value), description: $('desc').value, capture_method: $('cap').value });
+    $('createMsg').className = 'msg show ok';
+    $('createMsg').innerHTML = `Payment created. Send your customer this link: <a target="_blank" href="${esc(pi.checkout_url)}">open checkout</a>`;
+    refresh();
+  } catch (e) { msg($('createMsg'), e.message); }
+};
+$('payout').onclick = async () => {
+  try { const v = $('poAmt').value; const p = await api('POST', '/v1/payouts', v ? { amount: Number(v) } : {}); msg($('poMsg'), `Sent ${iqd(p.net_to_bank)} to bank (fee ${iqd(p.fee)})`, true); refresh(); }
+  catch (e) { msg($('poMsg'), e.message); }
+};
+$('addWh').onclick = async () => {
+  try { const w = await api('POST', '/v1/webhook_endpoints', { url: $('whUrl').value }); msg($('whMsg'), 'Signing secret (shown once): ' + w.secret, true); refresh(); }
+  catch (e) { msg($('whMsg'), e.message); }
+};
+
+async function act(kind, id) {
+  try {
+    if (kind === 'refund') {
+      const v = prompt('Refund amount in IQD (blank = full remaining):');
+      if (v === null) return;
+      await api('POST', '/v1/refunds', v ? { payment_intent: id, amount: Number(v) } : { payment_intent: id });
+    } else await api('POST', `/v1/payment_intents/${id}/${kind}`, {});
+    refresh();
+  } catch (e) { alert(e.message); }
+}
+window.act = act;
+
+async function refresh() {
+  const [acct, bal, pis, pos, whs, evs] = await Promise.all([
+    api('GET', '/v1/account'), api('GET', '/v1/balance'), api('GET', '/v1/payment_intents?limit=50'),
+    api('GET', '/v1/payouts'), api('GET', '/v1/webhook_endpoints'), api('GET', '/v1/events?limit=15'),
+  ]);
+  $('who').textContent = acct.business_name;
+  $('sAvail').textContent = iqd(bal.available); $('sPend').textContent = iqd(bal.pending);
+  const ok = pis.data.filter((p) => p.status === 'succeeded');
+  $('sVol').textContent = iqd(ok.reduce((s, p) => s + p.amount_received, 0));
+  $('sFees').textContent = iqd(ok.reduce((s, p) => s + p.fee, 0));
+  $('sKyc').textContent = acct.kyc_status; $('sKyc').className = 'pill ' + acct.kyc_status;
+  $('pis').innerHTML = pis.data.map((p) => {
+    const pm = p.payment_method ? (p.payment_method.type === 'card' ? `${p.payment_method.card.brand} •${p.payment_method.card.last4}` : `wallet •${p.payment_method.wallet.phone_last4}`) : '–';
+    const actions = [
+      p.status === 'requires_payment_method' || p.status === 'requires_action' ? `<a target="_blank" href="${esc(p.checkout_url)}">checkout</a>` : '',
+      p.status === 'requires_capture' ? `<button class="ghost" onclick="act('capture','${p.id}')">Capture</button>` : '',
+      p.status === 'succeeded' && p.amount_refunded < p.amount_received ? `<button class="ghost" onclick="act('refund','${p.id}')">Refund</button>` : '',
+      !['succeeded', 'canceled'].includes(p.status) ? `<button class="ghost" onclick="act('cancel','${p.id}')">Cancel</button>` : '',
+    ].join(' ');
+    const risk = p.risk ? `<span class="pill ${p.risk.risk_level}" title="${esc(p.risk.reasons.join(', '))}">${p.risk.risk_score}</span>` : '–';
+    return `<tr><td class="muted">${when(p.created)}</td><td>${esc(p.description) || '<span class="muted">–</span>'}${p.last_error ? `<div class="muted">${esc(p.last_error.message)}</div>` : ''}</td><td>${esc(pm)}</td><td><span class="pill ${p.status}">${p.status}</span></td><td>${risk}</td><td class="num">${iqd(p.amount)}</td><td class="num">${p.fee ? iqd(p.fee) : '–'}</td><td class="num">${p.amount_refunded ? iqd(p.amount_refunded) : '–'}</td><td>${actions}</td></tr>`;
+  }).join('') || '<tr><td colspan="9" class="muted">No payments yet.</td></tr>';
+  $('pos').innerHTML = pos.data.map((p) => `<tr><td class="muted">${when(p.created)}</td><td class="mono">${esc(p.destination)}</td><td class="num">${iqd(p.net_to_bank)}</td><td><span class="pill paid">${p.status}</span></td></tr>`).join('') || '<tr><td class="muted">No payouts yet.</td></tr>';
+  $('whs').innerHTML = whs.data.map((w) => `<tr><td class="mono">${esc(w.url)}</td></tr>`).join('') || '<tr><td class="muted">No endpoints.</td></tr>';
+  $('evs').innerHTML = evs.data.map((e) => `<tr><td class="muted">${when(e.created)}</td><td class="mono">${esc(e.type)}</td><td class="mono muted">${esc(e.data.object.id)}</td></tr>`).join('') || '<tr><td class="muted">No events.</td></tr>';
+}
+
+async function start() {
+  try { await api('GET', '/v1/account'); } catch (e) { sessionStorage.removeItem('dp_key'); return msg($('keyMsg'), e.message); }
+  $('onboard').classList.add('hidden'); $('app').classList.remove('hidden'); $('logout').classList.remove('hidden');
+  refresh(); setInterval(refresh, 5000);
+}
+if (KEY) start();
+</script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout · Fils Pay</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  main { max-width:440px; }
+  .amount { font-size:32px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .tabs { display:flex; gap:8px; margin:16px 0 4px; }
+  .tabs button { flex:1; background:#fff; color:var(--ink); border:1px solid var(--line); }
+  .tabs button.on { border-color:var(--brand); color:var(--brand); }
+  .done { text-align:center; padding:30px 0; }
+  .done b { font-size:20px; }
+</style>
+</head>
+<body>
+<header><b>Fils Pay</b><span>Secure checkout · test mode</span></header>
+<main>
+  <div class="card" id="box">
+    <div class="muted" id="merchant">Loading…</div>
+    <div class="amount" id="amount"></div>
+    <div class="muted" id="desc"></div>
+
+    <form id="form">
+      <div class="tabs">
+        <button type="button" data-m="card" class="on">Card</button>
+        <button type="button" data-m="wallet">Mobile wallet</button>
+      </div>
+      <div id="cardFields">
+        <label>Cardholder name</label><input id="name" autocomplete="cc-name" placeholder="Ali Hassan">
+        <label>Card number</label><input id="number" inputmode="numeric" autocomplete="cc-number" placeholder="4242 4242 4242 4242">
+        <div class="row">
+          <div><label>Expiry (MM/YY)</label><input id="exp" autocomplete="cc-exp" placeholder="12/30"></div>
+          <div><label>CVC</label><input id="cvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123"></div>
+        </div>
+        <div id="otpWrap" class="hidden"><label>One-time code sent to your phone</label><input id="otp" inputmode="numeric" placeholder="123456"></div>
+      </div>
+      <div id="walletFields" class="hidden">
+        <label>Wallet phone number</label><input id="phone" inputmode="tel" placeholder="07XX XXX XXXX">
+      </div>
+      <button style="width:100%;margin-top:16px" id="pay">Pay</button>
+      <div class="msg err" id="err"></div>
+    </form>
+    <div class="done hidden" id="done"><b>✓ Payment successful</b><p class="muted" id="doneText"></p></div>
+  </div>
+  <p class="muted">Test cards: 4242 4242 4242 4242 succeeds · 4000 0000 0000 0002 is declined · 4000 0000 0000 3220 asks for OTP 123456. Wallet: any 07… number; one ending in 0000 is declined.</p>
+</main>
+<script>
+const piId = location.pathname.split('/').pop();
+const secret = new URLSearchParams(location.search).get('secret');
+let method = 'card';
+const $ = (id) => document.getElementById(id);
+const iqd = (n) => new Intl.NumberFormat('en-US').format(n) + ' IQD';
+
+function showErr(t) { $('err').textContent = t; $('err').classList.toggle('show', !!t); }
+function finish(pi) {
+  $('form').classList.add('hidden'); $('done').classList.remove('hidden');
+  $('doneText').textContent = pi.status === 'requires_capture' ? 'Authorized. The merchant will capture it shortly.' : 'You paid ' + $('amount').textContent + '.';
+}
+
+async function load() {
+  const r = await fetch(`/api/checkout/${piId}?secret=${encodeURIComponent(secret || '')}`);
+  const d = await r.json();
+  if (!r.ok) { $('merchant').textContent = 'This payment link is invalid.'; $('form').classList.add('hidden'); return; }
+  $('merchant').textContent = d.business_name;
+  $('amount').textContent = iqd(d.amount);
+  $('desc').textContent = d.description;
+  $('pay').textContent = 'Pay ' + iqd(d.amount);
+  if (['succeeded', 'requires_capture'].includes(d.status)) finish(d);
+  if (d.status === 'canceled') { showErr('This payment was canceled.'); $('pay').disabled = true; }
+}
+
+document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
+  method = b.dataset.m;
+  document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  $('cardFields').classList.toggle('hidden', method !== 'card');
+  $('walletFields').classList.toggle('hidden', method !== 'wallet');
+});
+
+$('form').onsubmit = async (e) => {
+  e.preventDefault(); showErr(''); $('pay').disabled = true;
+  const payment_method = method === 'card'
+    ? { type: 'card', card: { number: $('number').value, exp: $('exp').value, cvc: $('cvc').value, holder_name: $('name').value }, otp: $('otp').value || undefined }
+    : { type: 'wallet', phone: $('phone').value };
+  try {
+    const r = await fetch(`/api/checkout/${piId}/pay`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret, payment_method }) });
+    const d = await r.json();
+    if (!r.ok) return showErr(d.error?.message || 'Payment failed');
+    if (d.status === 'succeeded' || d.status === 'requires_capture') return finish(d);
+    if (d.status === 'requires_action') $('otpWrap').classList.remove('hidden');
+    showErr(d.last_error?.message || 'Payment failed');
+  } finally { $('pay').disabled = false; }
+};
+load();
+</script>
+</body>
+</html>

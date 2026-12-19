@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fils Pay · Platform admin</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><b>Fils Pay</b><span>Platform operator · revenue, merchants &amp; fraud</span></header>
+<main>
+  <div class="card" id="login">
+    <h2>Admin token</h2>
+    <p class="muted">It's in <code>data.json</code> under <code>admin_token</code>.</p>
+    <div class="row"><div><input id="tok" placeholder="adm_…"></div><button id="go">Open</button></div>
+    <div class="msg err" id="loginMsg"></div>
+  </div>
+
+  <section id="app" class="hidden" style="display:grid;gap:20px">
+    <div class="card grid">
+      <div class="stat"><small>Gross payment volume</small><b id="vol">–</b></div>
+      <div class="stat"><small>Processing fee revenue</small><b id="fee">–</b></div>
+      <div class="stat"><small>Payout fee revenue</small><b id="pof">–</b></div>
+      <div class="stat"><small>Total platform revenue</small><b id="rev">–</b></div>
+      <div class="stat"><small>Take rate</small><b id="take">–</b></div>
+    </div>
+    <div class="card">
+      <h2>Merchants</h2>
+      <table><thead><tr><th>Business</th><th>Verification (KYC)</th><th class="num">Payments</th><th class="num">Volume</th><th class="num">Fees earned</th><th></th></tr></thead><tbody id="ms"></tbody></table>
+    </div>
+    <div class="card">
+      <h2>Fraud review</h2>
+      <p class="muted" id="rules"></p>
+      <table><thead><tr><th>Payment</th><th>Merchant</th><th class="num">Amount</th><th>Risk</th><th>Reasons</th><th>Status</th><th></th></tr></thead><tbody id="risk"></tbody></table>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const iqd = (n) => new Intl.NumberFormat('en-US').format(n) + ' IQD';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let TOK = sessionStorage.getItem('dp_admin');
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + TOK }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json(); if (!r.ok) throw new Error(d.error?.message); return d;
+}
+async function kyc(id, status) { await api('POST', `/api/admin/merchants/${id}/kyc`, { status }); load(); }
+async function block(fp, remove) { await api('POST', '/api/admin/blocklist', { fingerprint: fp, remove, reason: 'manual review' }); load(); }
+window.kyc = kyc; window.block = block;
+
+async function load() {
+  const [s, r] = await Promise.all([api('GET', '/api/admin/summary'), api('GET', '/api/admin/risk')]);
+  $('vol').textContent = iqd(s.gross_volume); $('fee').textContent = iqd(s.processing_fee_revenue);
+  $('pof').textContent = iqd(s.payout_fee_revenue); $('rev').textContent = iqd(s.total_revenue);
+  $('take').textContent = s.gross_volume ? (100 * s.processing_fee_revenue / s.gross_volume).toFixed(2) + '%' : '–';
+  $('ms').innerHTML = s.merchants.map((m) => `<tr><td>${esc(m.business_name)}<div class="muted mono">${m.id}</div></td><td><span class="pill ${m.kyc_status}">${m.kyc_status}</span></td><td class="num">${m.payments}</td><td class="num">${iqd(m.volume)}</td><td class="num">${iqd(m.fees)}</td><td>${m.kyc_status !== 'verified' ? `<button class="ghost" onclick="kyc('${m.id}','verified')">Verify</button>` : ''} ${m.kyc_status !== 'rejected' ? `<button class="ghost" onclick="kyc('${m.id}','rejected')">Reject</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No merchants yet.</td></tr>';
+  $('rules').textContent = `Rules: block at score ≥ 75, flag at ≥ 40. Max ${r.rules.max_attempts_per_instrument} attempts or ${r.rules.max_declines_per_instrument} declines per card/wallet in ${r.rules.window / 60} min · max ${r.rules.max_instruments_per_ip} cards per IP · large amount ≥ ${iqd(r.rules.large_amount)} · unverified merchants capped at ${iqd(r.rules.unverified_merchant_cap)} · ${r.blocklist_size} on blocklist.`;
+  $('risk').innerHTML = r.flagged.map((f) => `<tr><td class="mono">${f.id.slice(0, 14)}…</td><td>${esc(f.merchant)}</td><td class="num">${iqd(f.amount)}</td><td><span class="pill ${f.risk_level}">${f.risk_score} ${f.risk_level}</span></td><td class="muted">${esc(f.reasons.join(', '))}</td><td><span class="pill ${f.status}">${f.status}</span></td><td>${f.fingerprint ? (f.blocklisted ? `<button class="ghost" onclick="block('${f.fingerprint}', true)">Unblock</button>` : `<button class="danger" onclick="block('${f.fingerprint}')">Block card/wallet</button>`) : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nothing flagged.</td></tr>';
+}
+async function start() {
+  try { await load(); } catch (e) { sessionStorage.removeItem('dp_admin'); $('loginMsg').textContent = e.message; $('loginMsg').classList.add('show'); return; }
+  $('login').classList.add('hidden'); $('app').classList.remove('hidden'); setInterval(load, 5000);
+}
+$('go').onclick = () => { TOK = $('tok').value.trim(); sessionStorage.setItem('dp_admin', TOK); start(); };
+if (TOK) start();
+</script>
+</body>
+</html>
