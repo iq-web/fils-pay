@@ -3,11 +3,15 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fils Pay · Merchant dashboard</title>
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="style.css">
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script src="browser-backend.js"></script>
 </head>
 <body>
-<header><b>Fils Pay</b><span>Merchant dashboard · test mode</span><div class="grow"></div><span id="who"></span><button class="ghost hidden" id="logout" style="color:#fff">Sign out</button></header>
+<header><b>Fils Pay</b><span>Merchant dashboard · test mode</span><div class="grow"></div><a href="admin.html" style="color:#9ca3af;font-size:13px">Platform admin</a><span id="who"></span><button class="ghost hidden" id="logout" style="color:#fff">Sign out</button></header>
 <main>
+  <div class="card hidden" id="demoNote" style="background:#f0fdfa;border-color:#99f6e4"><b>Live demo.</b> <span class="muted">There is no server here: everything runs in this browser and is saved only on this device. All money is simulated.</span> <button class="ghost" id="resetDemo" style="float:right">Reset demo data</button></div>
 
   <!-- Onboarding -->
   <section id="onboard" class="grid">
@@ -167,6 +171,10 @@ async function start() {
   try { await api('GET', '/v1/account'); } catch (e) { sessionStorage.removeItem('dp_key'); return msg($('keyMsg'), e.message); }
   $('onboard').classList.add('hidden'); $('app').classList.remove('hidden'); $('logout').classList.remove('hidden');
   refresh(); setInterval(refresh, 5000);
+}
+if (window.FILS_DEMO_MODE) {
+  $('demoNote').classList.remove('hidden');
+  $('resetDemo').onclick = async () => { if (!confirm('Delete all demo data on this device?')) return; await fetch('/api/demo/reset', { method: 'POST' }); sessionStorage.clear(); location.reload(); };
 }
 if (KEY) start();
 </script>

@@ -3,10 +3,13 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fils Pay · Platform admin</title>
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="style.css">
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script src="browser-backend.js"></script>
 </head>
 <body>
-<header><b>Fils Pay</b><span>Platform operator · revenue, merchants &amp; fraud</span></header>
+<header><b>Fils Pay</b><span>Platform operator · revenue, merchants &amp; fraud</span><div class="grow"></div><a href="index.html" style="color:#9ca3af;font-size:13px">Merchant dashboard</a></header>
 <main>
   <div class="card" id="login">
     <h2>Admin token</h2>
@@ -61,7 +64,10 @@ async function start() {
   $('login').classList.add('hidden'); $('app').classList.remove('hidden'); setInterval(load, 5000);
 }
 $('go').onclick = () => { TOK = $('tok').value.trim(); sessionStorage.setItem('dp_admin', TOK); start(); };
-if (TOK) start();
+if (window.FILS_DEMO_MODE && !TOK) {
+  // Demo build: the token lives on this device, so sign in automatically.
+  fetch('/api/demo/admin_token').then((r) => r.json()).then((d) => { TOK = d.admin_token; sessionStorage.setItem('dp_admin', TOK); start(); });
+} else if (TOK) start();
 </script>
 </body>
 </html>

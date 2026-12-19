@@ -4,6 +4,12 @@ This is a working prototype of a payment company's core system. Merchants sign u
 
 **All money here is simulated.** No real card network, bank or wallet is connected.
 
+## Live demo
+
+**https://iq-web.github.io/fils-pay/** works on phone or computer.
+
+The live demo has no server. The same platform code (`public/core.js`) runs inside your browser, and data is saved only on that device. This is fine for showing the idea, but a real business needs the server version below. Webhooks to outside URLs usually fail in the browser demo.
+
 ## Run it
 
 ```powershell
@@ -22,7 +28,7 @@ All data is saved in `data.json`. Delete that file to start over.
 
 | Revenue line | Demo price | Where to change it |
 |---|---|---|
-| Card payments | 2.5% + 250 IQD per successful payment | `PRICING.card` in `server.js` |
+| Card payments | 2.5% + 250 IQD per successful payment | `PRICING.card` in `public/core.js` |
 | Mobile wallet payments | 1.5% | `PRICING.wallet` |
 | Payouts to merchant bank | 1,000 IQD flat | `PRICING.payout_fee` |
 | Refunds | processing fee is kept | `PRICING.refund_fee_returned` |
@@ -43,7 +49,7 @@ Each confirmation gets a risk score from 0 to 100 before it reaches the payment 
 | Amount of 10,000,000 IQD or more | +40 |
 | No cardholder name | +10 |
 
-A score of **75 or more blocks** the payment (`fraud_blocked`). A score of **40 or more flags** it for review on the admin page, where you can block the card or wallet. Single payments over 50,000,000 IQD are always refused. Card numbers are never stored: only the last 4 digits and a one-way fingerprint are kept, and the CVC is never saved. Tune the thresholds in `RISK` in `server.js`.
+A score of **75 or more blocks** the payment (`fraud_blocked`). A score of **40 or more flags** it for review on the admin page, where you can block the card or wallet. Single payments over 50,000,000 IQD are always refused. Card numbers are never stored: only the last 4 digits and a one-way fingerprint are kept, and the CVC is never saved. Tune the thresholds in `RISK` in `public/core.js`.
 
 ## API (Stripe-like)
 
@@ -79,7 +85,7 @@ This prototype covers the software side. To run it as a business you would also 
 
 1. **License.** Electronic payment services in Iraq are regulated by the Central Bank of Iraq (CBI). You need a payment service provider or payment gateway license before you handle real money.
 2. **A sponsor or settlement bank.** Merchant funds are held and paid out through a licensed Iraqi bank.
-3. **Connections to the real networks.** That means the national switch and card acquiring (for local cards, Visa and Mastercard through an acquirer), plus agreements and APIs with the mobile wallet providers. In this code they would replace `authorize()`.
+3. **Connections to the real networks.** That means the national switch and card acquiring (for local cards, Visa and Mastercard through an acquirer), plus agreements and APIs with the mobile wallet providers. In this code they would replace `authorize()` in `public/core.js`.
 4. **KYC and AML.** Verify merchants (commercial registration, owner ID, bank account), screen against sanctions lists, monitor transactions, and report suspicious activity.
 5. **Security.** You need PCI DSS compliance for card data, card numbers tokenized in a vault instead of passing through your app servers, HTTPS everywhere, a real database (PostgreSQL) instead of `data.json`, and audit logs.
 6. **Disputes and chargebacks.** You need a process for customers who dispute payments, and a reserve held back from risky merchants.

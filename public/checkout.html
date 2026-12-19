@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Checkout · Fils Pay</title>
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="style.css">
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script src="browser-backend.js"></script>
 <style>
   main { max-width:440px; }
   .amount { font-size:32px; font-weight:700; font-variant-numeric:tabular-nums; }
@@ -47,7 +50,7 @@
   <p class="muted">Test cards: 4242 4242 4242 4242 succeeds · 4000 0000 0000 0002 is declined · 4000 0000 0000 3220 asks for OTP 123456. Wallet: any 07… number; one ending in 0000 is declined.</p>
 </main>
 <script>
-const piId = location.pathname.split('/').pop();
+const piId = new URLSearchParams(location.search).get('pi');
 const secret = new URLSearchParams(location.search).get('secret');
 let method = 'card';
 const $ = (id) => document.getElementById(id);

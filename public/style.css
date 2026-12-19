@@ -7,6 +7,9 @@ header span { color:#9ca3af; font-size:13px; }
 header .grow { flex:1; }
 main { max-width:1100px; margin:24px auto; padding:0 20px; display:grid; gap:20px; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px; }
+.card:has(table) { overflow-x:auto; }
+header a { text-decoration:none; }
+@media (max-width:600px) { header { flex-wrap:wrap; padding:12px 16px; } main { padding:0 12px; margin:16px auto; } .card { padding:16px; } }
 .card h2 { margin:0 0 12px; font-size:16px; }
 .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); }
 .stat small { color:var(--muted); display:block; }
